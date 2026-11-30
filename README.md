@@ -5,10 +5,10 @@
 > **硬體加速對應說明**：
 >
 > * **有 NVIDIA 獨立顯卡**：直接使用 `faster-whisper`（CUDA 加速），速度最快。
->
 > * **只有 Intel 內顯（如 UHD Graphics 770 / Iris Xe）或 Intel Arc 顯卡**：`faster-whisper` 底層不支援 Intel GPU，若要啟用 Intel GPU 加速，請完成步驟一～三後，直接參考 [**步驟六：Intel GPU 加速方案（OpenVINO GenAI）**](#步驟六選用intel-gpu內顯--arc加速方案openvino-genai)。
->
 > * **純 CPU 執行**：直接使用 `faster-whisper` 的 `--device cpu` 模式即可。
+
+---
 
 ## 步驟一：安裝相容的 Python 3.12（可與現有版本並存）
 
@@ -32,6 +32,8 @@ py -3.12 --version
 
 確認畫面顯示 `Python 3.12.x` 後，即可進入下一步。
 
+---
+
 ## 步驟二：建立工作資料夾與 Python 3.12 虛擬環境
 
 你可以選擇 **方法 A（VS Code 自動化腳本，推薦）**，或是 **方法 B（手動執行指令）**。
@@ -40,8 +42,8 @@ py -3.12 --version
 
 這個腳本會自動檢查 Python 3.12、清除版本錯誤的舊 `venv` 並重建、自動產生 `.vscode/settings.json`（讓 VS Code 日後每次開啟終端機都自動啟用 `(venv)`），同時在目前視窗直接啟用虛擬環境。
 
-1. 先用 VS Code 開啟資料夾 `C:\whisper-srt`（若尚未建立請先新增該資料夾）。
-2. 在 `C:\whisper-srt` 中新增檔案 **`setup_venv.ps1`**，貼上以下內容並存檔：
+1. 先用 VS Code 開啟工作資料夾（例如 `C:\whisper-srt`，若尚未建立請先新增該資料夾）。
+2. 在資料夾根目錄新增檔案 **`setup_venv.ps1`**，貼上以下內容並存檔：
 
 ```powershell
 param(
@@ -114,7 +116,18 @@ $activateScript = Join-Path $venvDir "Scripts\Activate.ps1"
 Write-Host "虛擬環境已啟用！目前 Python 版本：$(python --version)" -ForegroundColor Green
 ```
 
-3. 在 VS Code 按 `Ctrl + ~` 開啟內建終端機（PowerShell），輸入以下指令執行（**注意最前面有一個點加空白 `. `**，這樣才能讓虛擬環境保留在目前的終端機中）：
+> **⚠️ 檔案編碼注意事項（Windows PowerShell 5.1 必看）**
+>
+> 由於 `setup_venv.ps1` 內含中文字元，**必須存為「含 BOM 的 UTF-8（UTF-8 with BOM）」**，否則 Windows 內建的 PowerShell 5.1 會誤以系統預設 Big5 編碼讀取，導致中文變亂碼並引發 `UnexpectedToken` 或「字串遺漏結尾字元」等語法錯誤。
+>
+> * **VS Code 轉換方式**：開啟 `setup_venv.ps1` → 點擊右下角狀態列的 **`UTF-8`** → 選擇 **透過編碼儲存（Save with Encoding）** → 選擇 **含 BOM 的 UTF-8（UTF-8 with BOM）** 並按 `Ctrl + S` 存檔。
+> * **PowerShell 一行指令轉檔**：在終端機直接執行以下指令加上 BOM 標記：
+>
+> ```powershell
+> $c = Get-Content -Path .\setup_venv.ps1 -Raw -Encoding UTF8; [System.IO.File]::WriteAllText("$PWD\setup_venv.ps1", $c, [System.Text.UTF8Encoding]::new($true))
+> ```
+
+3. 在 VS Code 按 `` Ctrl + ` `` 開啟內建終端機（PowerShell），輸入以下指令執行（**注意最前面有一個點加空白 `. `**，這樣才能讓虛擬環境保留在目前的終端機中）：
 
 ```powershell
 . .\setup_venv.ps1
@@ -123,11 +136,13 @@ Write-Host "虛擬環境已啟用！目前 Python 版本：$(python --version)" 
 *(若未來想強制刪除並重建乾淨的 `venv`，可執行 `. .\setup_venv.ps1 -Force`。)*
 
 > **VS Code 自動化小技巧**：
-> * 只要 VS Code 有安裝微軟官方的 **Python 擴充套件（`ms-python.python`）**，腳本自動產生的 `.vscode/settings.json` 會讓你在之後每次開啟 `C:\whisper-srt` 並打開新終端機時，**自動進入 `(venv)`**，不需要再手動執行 `Activate.ps1`。
+>
+> * 只要 VS Code 有安裝微軟官方的 **Python 擴充套件（`ms-python.python`）**，腳本自動產生的 `.vscode/settings.json` 會讓你在之後每次開啟專案資料夾並打開新終端機時，**自動進入 `(venv)`**，不需要再手動執行 `Activate.ps1`。
 > * 若第一次執行出現權限錯誤（無法載入指令碼），請先執行一次以下指令再重跑：
->   ```powershell
->   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
->   ```
+>
+> ```powershell
+> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+> ```
 
 ### 方法 B：手動執行指令
 
@@ -148,6 +163,8 @@ py -3.12 -m venv venv
 # 4. 確認虛擬環境內的 Python 版本（必須顯示 Python 3.12.x）
 python --version
 ```
+
+---
 
 ## 步驟三：安裝核心套件與 GPU 加速（選配）
 
@@ -173,9 +190,11 @@ pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
 
 *(如果電腦沒有 NVIDIA 獨立顯卡，跳過這一行即可。若要使用 **Intel GPU**，請見步驟六安裝 `openvino-genai`。)*
 
+---
+
 ## 步驟四：建立轉換腳本 `mp4_to_srt.py`（NVIDIA GPU / CPU 用）
 
-在 `C:\whisper-srt` 資料夾中，新增或覆蓋 **`mp4_to_srt.py`**（存檔編碼請選 **UTF-8**）。
+在工作資料夾中，新增或覆蓋 **`mp4_to_srt.py`**（存檔編碼請選 **UTF-8**）。
 此版本已內建 **詞級時間軸自動斷句（`word_timestamps=True`）**，會優先在標點符號處切分，並確保每段字幕不超過 `--max-chars`（預設 20 字）：
 
 ```python
@@ -444,10 +463,12 @@ if __name__ == "__main__":
     )
 ```
 
+---
+
 ## 步驟五：執行 MP4 轉繁體中文 SRT 指令（NVIDIA GPU / CPU）
 
-確認終端機位於 `C:\whisper-srt` 且虛擬環境已啟用（前方有 `(venv)`）。
-*(若已執行過步驟二的 `setup_venv.ps1`，日後在 VS Code 開啟終端機即會自動啟用 `(venv)`；若在一般 PowerShell 則執行 `cd C:\whisper-srt` 與 `.\venv\Scripts\Activate.ps1`。)*
+確認終端機位於工作資料夾且虛擬環境已啟用（前方有 `(venv)`）。
+*(若已執行過步驟二的 `setup_venv.ps1`，日後在 VS Code 開啟終端機即會自動啟用 `(venv)`；若在一般 PowerShell 則執行 `.\venv\Scripts\Activate.ps1`。)*
 
 ### 1. 有 NVIDIA 顯卡（GPU 加速，推薦）
 
@@ -505,6 +526,8 @@ Get-ChildItem "D:\Videos\*.mp4" | ForEach-Object {
 
 轉換完成後，`.srt` 字幕檔會自動儲存在**與原影片相同的資料夾與檔名**位置。
 
+---
+
 ## 步驟六（選用）：Intel GPU（內顯 / Arc）加速方案（OpenVINO GenAI）
 
 由於 `faster-whisper` 底層的 CTranslate2 **不支援 Intel GPU**（包含 Intel UHD Graphics 770、Iris Xe、Arc 顯卡），若要讓 Whisper 在 **Intel GPU** 上運算，需改用 Intel 官方的 **OpenVINO GenAI** 引擎。
@@ -521,7 +544,7 @@ pip install openvino-genai
 
 ### 2. 建立 Intel GPU 專用腳本 `mp4_to_srt_intel_gpu.py`
 
-在 `C:\whisper-srt` 資料夾中新增或覆蓋 **`mp4_to_srt_intel_gpu.py`**（UTF-8 編碼）。
+在工作資料夾中新增或覆蓋 **`mp4_to_srt_intel_gpu.py`**（UTF-8 編碼）。
 這個腳本**支援直接傳入單一 MP4 檔案或整個資料夾**，同樣內建自動斷句功能（`--max-chars 20`），並依字數比例自動重新分配時間軸：
 
 ```python
@@ -750,16 +773,17 @@ python mp4_to_srt_intel_gpu.py "D:\Videos" --model small
 > **Intel UHD Graphics 770 實務提醒**：
 >
 > * 執行時可開啟「工作管理員 > 效能 > GPU」，將其中一個圖表下拉切換為 **`Compute_0`** 或 **`3D`**，若曲線飆升即代表 Intel GPU 加速已成功生效。
->
 > * 內顯使用的是**共用系統記憶體**，若你的電腦總記憶體為 16GB，執行轉錄前建議先關閉不必要的瀏覽器分頁，避免記憶體不足導致變慢或閃退。
+
+---
 
 ## 步驟七（選用）：建立 `requirements.txt` 與 `.gitignore`（專案管理與換機還原用）
 
-如果你想將 `C:\whisper-srt` 內的腳本（`mp4_to_srt.py`、`mp4_to_srt_intel_gpu.py`、`setup_venv.ps1`、`start_whisper.bat` 等）納入 Git 版控，或方便未來在另一台 Windows 電腦一鍵還原環境，建議在資料夾根目錄建立以下兩個檔案：
+如果你想將專案資料夾內的腳本（`mp4_to_srt.py`、`mp4_to_srt_intel_gpu.py`、`setup_venv.ps1` 等）納入 Git 版控，或方便未來在另一台 Windows 電腦一鍵還原環境，建議在資料夾根目錄建立以下兩個檔案：
 
 ### 1. 建立 `requirements.txt`（一鍵還原環境用）
 
-在 `C:\whisper-srt` 新增 **`requirements.txt`**，依你的顯卡硬體決定是否取消最下方對應區塊的 `#` 註解：
+在根目錄新增 **`requirements.txt`**，依你的顯卡硬體決定是否取消最下方對應區塊的 `#` 註解：
 
 ```text
 # === 核心必裝套件 ===
@@ -783,7 +807,7 @@ pip install -r requirements.txt
 
 ### 2. 建立 `.gitignore`（Git 版本控制用）
 
-在 `C:\whisper-srt` 根目錄新增 **`.gitignore`**，避免將龐大的虛擬環境、OpenVINO 快取與影片／字幕檔誤傳上 Git：
+在根目錄新增 **`.gitignore`**，避免將龐大的虛擬環境、OpenVINO 快取與影片／字幕檔誤傳上 Git：
 
 ```gitignore
 # Python 虛擬環境
@@ -826,50 +850,51 @@ Desktop.ini
 .DS_Store
 ```
 
+---
+
 ## 常見問題與排除（Troubleshooting）
 
-1. **執行時出現 `TypeError: open() got an unexpected keyword argument 'metadata_errors'`**
+1. **執行 `. .\setup_venv.ps1` 時出現中文亂碼、`UnexpectedToken` 或「字串遺漏結尾字元」錯誤**
+   * **原因**：VS Code 預設以 **UTF-8（無 BOM）** 存檔，Windows PowerShell 5.1 讀取無 BOM 的 `.ps1` 檔時會誤判為 Big5 編碼，導致中文字串錯位並吃掉後方的 `"` 與 `}`。
+   * **解決方法**：在 VS Code 開啟 `setup_venv.ps1` → 點擊右下角 `UTF-8` → **透過編碼儲存** → 選取 **含 BOM 的 UTF-8（UTF-8 with BOM）** 存檔；或直接執行以下指令轉檔後重跑：
+     ```powershell
+     $c = Get-Content -Path .\setup_venv.ps1 -Raw -Encoding UTF8; [System.IO.File]::WriteAllText("$PWD\setup_venv.ps1", $c, [System.Text.UTF8Encoding]::new($true))
+     . .\setup_venv.ps1
+     ```
 
+2. **執行時出現 `TypeError: open() got an unexpected keyword argument 'metadata_errors'`**
    * 這是因為新版的 `av`（PyAV 19.x）移除了 `metadata_errors` 參數，但 `faster-whisper 1.2.1` 仍會傳入它。
-
    * **解決方法**：在 `(venv)` 虛擬環境中將 `av` 降級至 18.x 即可立刻修復：
-
      ```powershell
      pip install "av<19"
      ```
 
-2. **安裝時出現 `ERROR: Failed to build 'av'`**
-
+3. **安裝時出現 `ERROR: Failed to build 'av'`**
    * 代表虛擬環境不是用 Python 3.12 建立的（例如用到 3.15）。請回到 **步驟二**，執行 `. .\setup_venv.ps1 -Force` 重建虛擬環境，並確認 `python --version` 顯示 `3.12.x` 後再安裝。
 
-3. **執行時出現 `cublas64_12.dll` 或 `cudnn_ops64_9.dll` 找不到**
-
+4. **執行時出現 `cublas64_12.dll` 或 `cudnn_ops64_9.dll` 找不到**
    * 請確認已完成步驟三的 `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12`。
-
    * 請確認 NVIDIA 顯卡驅動程式已更新至支援 CUDA 12 的版本。
 
-4. **出現 `CUDA out of memory`（顯存不足）**
-
+5. **出現 `CUDA out of memory`（顯存不足）**
    * 請在指令加上 `--compute-type int8_float16`，或將模型改為 `--model medium`。
 
-5. **使用 Intel GPU 執行 OpenVINO 時卡在載入畫面很久**
-
+6. **使用 Intel GPU 執行 OpenVINO 時卡在載入畫面很久**
    * 這是正常現象。OpenVINO 第一次在 Intel GPU 上執行需要編譯計算圖（約 1～3 分鐘）。腳本已啟用 `ov_cache` 快取資料夾，第二次之後就會快速啟動。
 
-6. **影片安靜片段出現重複鬼打牆字幕（幻覺現象）**
-
+7. **影片安靜片段出現重複鬼打牆字幕（幻覺現象）**
    * `mp4_to_srt.py` 已內建 `vad_filter=True` 過濾靜音。若仍有重複現象，可在 `model.transcribe(...)` 參數中額外加上 `condition_on_previous_text=False`。
 
-7. **不想自動轉換用語（例如只想單純簡轉繁，不要把「視頻」轉成「影片」）**
-
+8. **不想自動轉換用語（例如只想單純簡轉繁，不要把「視頻」轉成「影片」）**
    * 執行指令時加上 `--opencc s2tw` 或 `--opencc s2t` 即可。
+
+---
 
 ## 番外篇：不想設定 Python？免安裝一鍵方案
 
 如果你不想透過 Python 虛擬環境操作，也可以直接使用開源專案 [**Purfview/whisper-standalone-win**](https://github.com/Purfview/whisper-standalone-win/releases) 提供的 `Faster-Whisper-XXL` 免安裝版：
 
 1. 至 GitHub Releases 下載 `Faster-Whisper-XXL` 壓縮檔並解壓縮。
-
 2. 在解壓縮資料夾開啟 PowerShell，直接輸入以下指令即可產出繁體中文 SRT：
 
 ```powershell

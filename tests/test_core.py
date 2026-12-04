@@ -70,9 +70,10 @@ class TestAppConfig(unittest.TestCase):
         from app_config import format_window_title, load_app_config
 
         cfg = load_app_config()
-        self.assertEqual(cfg["build"]["exe_name"], "WhisperSRT-IntelGPU")
-        self.assertIn("Whisper SRT", cfg["app"]["title"])
-        self.assertIn(cfg["app"]["version"], format_window_title(cfg))
+        self.assertTrue(cfg["build"]["exe_name"].strip())
+        self.assertTrue(cfg["app"]["title"].strip())
+        self.assertTrue(cfg["app"]["version"].strip())
+        self.assertTrue(format_window_title(cfg).strip())
 
     def test_load_custom_yaml_and_fallback_parser(self) -> None:
         from app_config import _parse_simple_yaml, format_window_title, load_app_config

@@ -1,3 +1,5 @@
+# UTF-8 with BOM 說明（Windows PowerShell 5.1 必看）
+
 **UTF-8 with BOM（含位元組順序記號的 UTF-8）**，是在標準 UTF-8 檔案的最開頭加上三個不可見位元組 **`0xEF 0xBB 0xBF`**（對應 Unicode 字元 `U+FEFF`）的編碼格式。
 
 ---
@@ -37,21 +39,20 @@ UTF-8 是以單位元組為基礎的編碼，**本身並不存在位元組順序
 
 * **Linux / macOS Shell 腳本（`.sh`）**：檔案第一行的 Shebang（如 `#!/bin/bash`）前面若多了三個隱藏位元組，系統會無法辨識直譯器路徑而執行失敗。
 * **JSON 與資料交換格式**：依據 RFC 8259 標準，JSON 禁止包含 BOM，許多解析器（如 `JSON.parse()` 或嚴格模式的 API）遇到 BOM 會直接拋出語法錯誤。
-* **網頁與程式原始碼（HTML、CSS、JS、PHP、Rust、Python 等）**：某些編譯器或伺服器端語言（尤其是早期 PHP）會把 BOM 當成一般輸出字元提前送出，造成 HTTP Header 錯誤或版面出現詭異的空白行。
-* **純文字檔合併**：使用指令合併多個含 BOM 的檔案時，會把隱藏的 `U+FEFF` 字元夾進內文中段，導致字串比對或正規表達式異常。
+* **網頁與程式原始碼（HTML、CSS、JS、PHP、Rust、Python 等）**：某些編譯器或伺服器端語言會把 BOM 當成一般輸出字元提前送出，造成異常。
+* **純文字檔合併**：合併多個含 BOM 的檔案時，會把隱藏的 `U+FEFF` 字元夾進內文中段，導致字串比對異常。
 
 ---
 
-## 如何檢查檔案是否帶有 BOM？
+## 如何檢查與轉換 BOM？
 
-* **VS Code**：開啟檔案後看視窗右下角狀態列，會直接顯示 `UTF-8` 或 `UTF-8 with BOM`。
-* **PowerShell 檢查前 3 個位元組**：
-```powershell
-Format-Hex .\setup_venv.ps1 | Select-Object -First 1
-
-```
-
-
-若輸出的最前面三個十六進位數值是 `EF BB BF`，即代表該檔案為 UTF-8 with BOM。
-
-日常開發中，維持編輯器預設的 **UTF-8（無 BOM）** 即可，只有遇到 Windows PowerShell 5.1 腳本或要給 Excel 直接開啟的中文 CSV 時，再針對單一檔案切換為 UTF-8 with BOM 是最穩妥的做法。
+* **VS Code 轉換**：開啟 `.ps1` 檔 → 點擊右下角狀態列的 `UTF-8` → **透過編碼儲存（Save with Encoding）** → 選取 **UTF-8 with BOM** 並存檔。
+* **PowerShell 檢查前 3 個位元組**（若開頭為 `EF BB BF` 即為 UTF-8 with BOM）：
+  ```powershell
+  Format-Hex .\setup_venv.ps1 | Select-Object -First 1
+  ```
+* **PowerShell 一行指令加上 BOM**：
+  ```powershell
+  $c = Get-Content -Path .\setup_venv.ps1 -Raw -Encoding UTF8
+  [System.IO.File]::WriteAllText("$PWD\setup_venv.ps1", $c, [System.Text.UTF8Encoding]::new($true))
+  ```

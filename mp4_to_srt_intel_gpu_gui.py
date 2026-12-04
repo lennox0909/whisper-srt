@@ -68,6 +68,105 @@ def open_folder_in_explorer(folder: Path) -> None:
         subprocess.Popen(["xdg-open", str(folder)])
 
 
+def enable_windows_drag_and_drop(widget: tk.Misc, on_drop) -> Optional[object]:
+    """使用原生 Win32 WM_DROPFILES 啟用 Windows 檔案總管拖曳（支援 Unicode 中文路徑與資料夾，免額外套件）"""
+    if sys.platform != "win32":
+        return None
+
+    try:
+        from ctypes import wintypes
+
+        GWLP_WNDPROC = -4
+        WM_DROPFILES = 0x0233
+        WM_COPYGLOBALDATA = 0x0049
+        MSGFLT_ALLOW = 1
+
+        shell32 = ctypes.windll.shell32
+        user32 = ctypes.windll.user32
+
+        shell32.DragAcceptFiles.argtypes = [wintypes.HWND, wintypes.BOOL]
+        shell32.DragAcceptFiles.restype = None
+        shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
+        shell32.DragQueryFileW.restype = wintypes.UINT
+        shell32.DragFinish.argtypes = [ctypes.c_void_p]
+        shell32.DragFinish.restype = None
+
+        set_window_long_ptr = (
+            user32.SetWindowLongPtrW if ctypes.sizeof(ctypes.c_void_p) == 8 else user32.SetWindowLongW
+        )
+        set_window_long_ptr.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
+        set_window_long_ptr.restype = ctypes.c_void_p
+
+        user32.CallWindowProcW.argtypes = [
+            ctypes.c_void_p,
+            wintypes.HWND,
+            wintypes.UINT,
+            ctypes.c_size_t,
+            ctypes.c_ssize_t,
+        ]
+        user32.CallWindowProcW.restype = ctypes.c_ssize_t
+
+        widget.update_idletasks()
+        hwnd = widget.winfo_id()
+        if not hwnd:
+            return None
+
+        shell32.DragAcceptFiles(hwnd, True)
+
+        # 允許在系統管理員權限視窗中接收來自一般檔案總管的拖曳事件
+        try:
+            user32.ChangeWindowMessageFilterEx.argtypes = [
+                wintypes.HWND,
+                wintypes.UINT,
+                wintypes.DWORD,
+                ctypes.c_void_p,
+            ]
+            user32.ChangeWindowMessageFilterEx.restype = wintypes.BOOL
+            user32.ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, None)
+            user32.ChangeWindowMessageFilterEx(hwnd, WM_COPYGLOBALDATA, MSGFLT_ALLOW, None)
+        except Exception:
+            pass
+
+        wndproc_type = ctypes.WINFUNCTYPE(
+            ctypes.c_ssize_t,
+            wintypes.HWND,
+            wintypes.UINT,
+            ctypes.c_size_t,
+            ctypes.c_ssize_t,
+        )
+
+        old_wndproc: list[ctypes.c_void_p] = [None]
+
+        def _wndproc(h: int, msg: int, wparam: int, lparam: int) -> int:
+            if msg == WM_DROPFILES:
+                hdrop = ctypes.c_void_p(wparam)
+                try:
+                    count = shell32.DragQueryFileW(hdrop, 0xFFFFFFFF, None, 0)
+                    dropped: list[str] = []
+                    for i in range(count):
+                        length = shell32.DragQueryFileW(hdrop, i, None, 0)
+                        if length > 0:
+                            buf = ctypes.create_unicode_buffer(length + 1)
+                            shell32.DragQueryFileW(hdrop, i, buf, length + 1)
+                            dropped.append(buf.value)
+                finally:
+                    shell32.DragFinish(hdrop)
+                if dropped:
+                    widget.after(0, on_drop, dropped)
+                return 0
+            return user32.CallWindowProcW(old_wndproc[0], h, msg, wparam, lparam)
+
+        new_wndproc = wndproc_type(_wndproc)
+        prev = set_window_long_ptr(hwnd, GWLP_WNDPROC, ctypes.cast(new_wndproc, ctypes.c_void_p))
+        if not prev:
+            return None
+        old_wndproc[0] = prev
+        # 回傳參照供呼叫端保存，避免被 GC 回收造成存取違規
+        return new_wndproc
+    except Exception:
+        return None
+
+
 class WhisperIntelGUI(tk.Tk):
     def __init__(self, initial_paths: Optional[list[str]] = None) -> None:
         super().__init__()
@@ -83,6 +182,7 @@ class WhisperIntelGUI(tk.Tk):
         self._stop_event = threading.Event()
         self._event_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._is_running = False
+        self._dnd_hooks: list[object] = []
 
         # 下拉選單「顯示名稱 -> 實際鍵值」對照表
         self._model_label_to_key = {label: key for key, label in MODEL_DESCRIPTIONS.items()}
@@ -91,9 +191,10 @@ class WhisperIntelGUI(tk.Tk):
 
         self._setup_style()
         self._build_ui()
+        self._setup_drag_and_drop()
 
         if initial_paths:
-            self._add_initial_paths(initial_paths)
+            self._handle_dropped_paths(initial_paths)
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         self.after(100, self._poll_events)
@@ -137,11 +238,11 @@ class WhisperIntelGUI(tk.Tk):
         ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
         # 1. 影音來源區
-        src_frame = ttk.LabelFrame(container, text="1. 選擇影片／音訊檔案", padding=10)
-        src_frame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
-        src_frame.columnconfigure(0, weight=1)
+        self.src_frame = ttk.LabelFrame(container, text="1. 選擇影片／音訊檔案（支援直接拖曳檔案或資料夾）", padding=10)
+        self.src_frame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        self.src_frame.columnconfigure(0, weight=1)
 
-        btn_bar = ttk.Frame(src_frame)
+        btn_bar = ttk.Frame(self.src_frame)
         btn_bar.grid(row=0, column=0, sticky="ew", pady=(0, 8))
 
         self.btn_add_files = ttk.Button(btn_bar, text="新增影片／音訊...", command=self._on_add_files)
@@ -163,7 +264,7 @@ class WhisperIntelGUI(tk.Tk):
         self.var_file_count = tk.StringVar(value="共 0 個檔案")
         ttk.Label(btn_bar, textvariable=self.var_file_count, style="Subtitle.TLabel").pack(side=tk.RIGHT)
 
-        list_frame = ttk.Frame(src_frame)
+        list_frame = ttk.Frame(self.src_frame)
         list_frame.grid(row=1, column=0, sticky="ew")
         list_frame.columnconfigure(0, weight=1)
 
@@ -172,6 +273,12 @@ class WhisperIntelGUI(tk.Tk):
         list_scroll = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.file_listbox.yview)
         list_scroll.grid(row=0, column=1, sticky="ns")
         self.file_listbox.configure(yscrollcommand=list_scroll.set)
+
+        ttk.Label(
+            self.src_frame,
+            text="提示：可直接從檔案總管拖曳影片／音訊檔案或資料夾到上方清單中（支援 .mp4 / .mkv / .mov / .avi / .webm / .mp3 / .wav / .m4a）",
+            style="Subtitle.TLabel",
+        ).grid(row=2, column=0, sticky="w", pady=(6, 0))
 
         # 2. 轉錄設定區
         opt_frame = ttk.LabelFrame(container, text="2. 轉錄參數設定", padding=10)
@@ -302,19 +409,53 @@ class WhisperIntelGUI(tk.Tk):
         self.log_text.grid(row=2, column=0, sticky="nsew")
 
     # ------------------------------------------------------------------
-    # 檔案清單操作
+    # 拖曳與檔案清單操作
     # ------------------------------------------------------------------
-    def _add_initial_paths(self, raw_paths: list[str]) -> None:
+    def _setup_drag_and_drop(self) -> None:
+        self.file_listbox.bind("<Delete>", lambda _event: self._on_remove_selected())
+        for target in (self.file_listbox, self.src_frame, self):
+            hook = enable_windows_drag_and_drop(target, self._handle_dropped_paths)
+            if hook is not None:
+                self._dnd_hooks.append(hook)
+
+    def _handle_dropped_paths(self, raw_paths: list[str]) -> None:
+        if self._is_running:
+            self.var_status.set("轉錄進行中，請等目前任務結束後再拖曳新增檔案。")
+            return
+
+        ext_set = {e.lower() for e in SUPPORTED_MEDIA_EXTENSIONS}
         added: list[Path] = []
+        skipped: list[str] = []
+        empty_dirs: list[str] = []
+
         for raw in raw_paths:
             p = Path(raw)
             if not p.exists():
                 continue
             if p.is_dir():
-                added.extend(collect_media_files(p, recursive=self.var_recursive.get(), extensions=SUPPORTED_MEDIA_EXTENSIONS))
+                found = collect_media_files(
+                    p,
+                    recursive=self.var_recursive.get(),
+                    extensions=SUPPORTED_MEDIA_EXTENSIONS,
+                )
+                if found:
+                    added.extend(found)
+                else:
+                    empty_dirs.append(p.name)
             elif p.is_file():
-                added.append(p)
-        self._append_files(added)
+                if p.suffix.lower() in ext_set:
+                    added.append(p)
+                else:
+                    skipped.append(p.name)
+
+        if added:
+            self._append_files(added)
+            self.var_status.set(f"已透過拖曳加入檔案（目前清單共 {len(self._files)} 個檔案）。")
+        if skipped:
+            self._append_log(f"已略過不支援格式的檔案：{', '.join(skipped)}")
+        if empty_dirs:
+            hint = "（若檔案位於子資料夾內，請勾選「包含子資料夾」後再拖曳）" if not self.var_recursive.get() else ""
+            self._append_log(f"拖曳的資料夾中找不到支援的影音檔：{', '.join(empty_dirs)}{hint}")
 
     def _append_files(self, new_files: list[Path]) -> None:
         existing = {p.resolve() for p in self._files}

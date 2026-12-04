@@ -775,6 +775,28 @@ python mp4_to_srt_intel_gpu.py "D:\Videos" --model small
 > * 執行時可開啟「工作管理員 > 效能 > GPU」，將其中一個圖表下拉切換為 **`Compute_0`** 或 **`3D`**，若曲線飆升即代表 Intel GPU 加速已成功生效。
 > * 內顯使用的是**共用系統記憶體**，若你的電腦總記憶體為 16GB，執行轉錄前建議先關閉不必要的瀏覽器分頁，避免記憶體不足導致變慢或閃退。
 
+### 4. 圖形介面（GUI）與 Windows 單一執行檔（`.exe`）
+
+專案已延續 `mp4_to_srt_intel_gpu.py` 建立純視窗介面的 **`mp4_to_srt_intel_gpu_gui.py`**（核心邏輯抽離至 `whisper_intel_core.py`），支援多檔／資料夾批次轉錄、模型快取沿用、即時字幕顯示、自訂輸出資料夾與一鍵開啟資料夾。
+
+* **直接以 Python 啟動 GUI**：
+
+```powershell
+pip install -r requirements-intel-gui.txt
+python mp4_to_srt_intel_gpu_gui.py
+```
+
+* **在 Windows 本機一鍵打包成單一執行檔（`WhisperSRT-IntelGPU.exe`）**：
+
+```powershell
+.\build_exe.ps1
+```
+
+打包完成後會產出 **`dist\WhisperSRT-IntelGPU.exe`**，雙擊即可執行（不需安裝 Python，也不會跳出黑色命令提示字元視窗）。
+
+* **透過 GitHub Actions 自動建置 Windows 單一執行檔**：
+  * 本專案附帶 `.github/workflows/build-windows-exe.yml`，可在 GitHub 專案的 **Actions** 頁面手動觸發 **`Build Windows Single EXE (Intel GPU GUI)`**，或推送 `v*` 版本標籤，即可於 `windows-latest` 自動建置並下載 `WhisperSRT-IntelGPU.exe`。
+
 ---
 
 ## 步驟七（選用）：建立 `requirements.txt` 與 `.gitignore`（專案管理與換機還原用）

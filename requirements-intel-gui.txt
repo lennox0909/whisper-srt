@@ -1,0 +1,8 @@
+# Intel GPU (OpenVINO GenAI) GUI 執行與打包相依套件
+openvino-genai
+av<19
+numpy
+opencc-python-reimplemented
+huggingface-hub
+certifi
+pyinstaller>=6.10.0

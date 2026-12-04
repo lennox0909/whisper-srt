@@ -5,7 +5,9 @@ env/
 
 build/
 dist/
+*.exe
 *.spec
+!mp4_to_srt_intel_gpu_gui.spec
 
 # Python 快取與暫存檔
 __pycache__/

@@ -16,9 +16,10 @@ hiddenimports = [
     "numpy",
     "huggingface_hub",
     "certifi",
+    "tkinterdnd2",
 ]
 
-# 完整收集 OpenVINO / OpenVINO GenAI / Tokenizers / OpenCC 字典 / PyAV FFmpeg DLL
+# 完整收集 OpenVINO / OpenVINO GenAI / Tokenizers / OpenCC 字典 / PyAV FFmpeg DLL / tkdnd
 for pkg in (
     "openvino",
     "openvino_genai",
@@ -26,6 +27,7 @@ for pkg in (
     "opencc",
     "av",
     "certifi",
+    "tkinterdnd2",
 ):
     try:
         pkg_datas, pkg_binaries, pkg_hiddenimports = collect_all(pkg)

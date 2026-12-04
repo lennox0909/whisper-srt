@@ -13,6 +13,16 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 from typing import Optional
 
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+
+    _HAS_TKDND = True
+    _BaseTk = TkinterDnD.Tk
+except Exception:
+    DND_FILES = None
+    _HAS_TKDND = False
+    _BaseTk = tk.Tk
+
 # 在無主控台視窗 (--windowed) 模式下，防止 sys.stdout / sys.stderr 為 None 造成套件報錯
 class _NullStream(io.TextIOBase):
     def write(self, s: str) -> int:
@@ -68,106 +78,7 @@ def open_folder_in_explorer(folder: Path) -> None:
         subprocess.Popen(["xdg-open", str(folder)])
 
 
-def enable_windows_drag_and_drop(widget: tk.Misc, on_drop) -> Optional[object]:
-    """使用原生 Win32 WM_DROPFILES 啟用 Windows 檔案總管拖曳（支援 Unicode 中文路徑與資料夾，免額外套件）"""
-    if sys.platform != "win32":
-        return None
-
-    try:
-        from ctypes import wintypes
-
-        GWLP_WNDPROC = -4
-        WM_DROPFILES = 0x0233
-        WM_COPYGLOBALDATA = 0x0049
-        MSGFLT_ALLOW = 1
-
-        shell32 = ctypes.windll.shell32
-        user32 = ctypes.windll.user32
-
-        shell32.DragAcceptFiles.argtypes = [wintypes.HWND, wintypes.BOOL]
-        shell32.DragAcceptFiles.restype = None
-        shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.LPWSTR, wintypes.UINT]
-        shell32.DragQueryFileW.restype = wintypes.UINT
-        shell32.DragFinish.argtypes = [ctypes.c_void_p]
-        shell32.DragFinish.restype = None
-
-        set_window_long_ptr = (
-            user32.SetWindowLongPtrW if ctypes.sizeof(ctypes.c_void_p) == 8 else user32.SetWindowLongW
-        )
-        set_window_long_ptr.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
-        set_window_long_ptr.restype = ctypes.c_void_p
-
-        user32.CallWindowProcW.argtypes = [
-            ctypes.c_void_p,
-            wintypes.HWND,
-            wintypes.UINT,
-            ctypes.c_size_t,
-            ctypes.c_ssize_t,
-        ]
-        user32.CallWindowProcW.restype = ctypes.c_ssize_t
-
-        widget.update_idletasks()
-        hwnd = widget.winfo_id()
-        if not hwnd:
-            return None
-
-        shell32.DragAcceptFiles(hwnd, True)
-
-        # 允許在系統管理員權限視窗中接收來自一般檔案總管的拖曳事件
-        try:
-            user32.ChangeWindowMessageFilterEx.argtypes = [
-                wintypes.HWND,
-                wintypes.UINT,
-                wintypes.DWORD,
-                ctypes.c_void_p,
-            ]
-            user32.ChangeWindowMessageFilterEx.restype = wintypes.BOOL
-            user32.ChangeWindowMessageFilterEx(hwnd, WM_DROPFILES, MSGFLT_ALLOW, None)
-            user32.ChangeWindowMessageFilterEx(hwnd, WM_COPYGLOBALDATA, MSGFLT_ALLOW, None)
-        except Exception:
-            pass
-
-        wndproc_type = ctypes.WINFUNCTYPE(
-            ctypes.c_ssize_t,
-            wintypes.HWND,
-            wintypes.UINT,
-            ctypes.c_size_t,
-            ctypes.c_ssize_t,
-        )
-
-        old_wndproc: list[ctypes.c_void_p] = [None]
-
-        def _wndproc(h: int, msg: int, wparam: int, lparam: int) -> int:
-            if msg == WM_DROPFILES:
-                hdrop = ctypes.c_void_p(wparam)
-                try:
-                    count = shell32.DragQueryFileW(hdrop, 0xFFFFFFFF, None, 0)
-                    dropped: list[str] = []
-                    for i in range(count):
-                        length = shell32.DragQueryFileW(hdrop, i, None, 0)
-                        if length > 0:
-                            buf = ctypes.create_unicode_buffer(length + 1)
-                            shell32.DragQueryFileW(hdrop, i, buf, length + 1)
-                            dropped.append(buf.value)
-                finally:
-                    shell32.DragFinish(hdrop)
-                if dropped:
-                    widget.after(0, on_drop, dropped)
-                return 0
-            return user32.CallWindowProcW(old_wndproc[0], h, msg, wparam, lparam)
-
-        new_wndproc = wndproc_type(_wndproc)
-        prev = set_window_long_ptr(hwnd, GWLP_WNDPROC, ctypes.cast(new_wndproc, ctypes.c_void_p))
-        if not prev:
-            return None
-        old_wndproc[0] = prev
-        # 回傳參照供呼叫端保存，避免被 GC 回收造成存取違規
-        return new_wndproc
-    except Exception:
-        return None
-
-
-class WhisperIntelGUI(tk.Tk):
+class WhisperIntelGUI(_BaseTk):
     def __init__(self, initial_paths: Optional[list[str]] = None) -> None:
         super().__init__()
         self.title(f"{APP_TITLE} v{APP_VERSION}")
@@ -182,7 +93,6 @@ class WhisperIntelGUI(tk.Tk):
         self._stop_event = threading.Event()
         self._event_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._is_running = False
-        self._dnd_hooks: list[object] = []
 
         # 下拉選單「顯示名稱 -> 實際鍵值」對照表
         self._model_label_to_key = {label: key for key, label in MODEL_DESCRIPTIONS.items()}
@@ -413,10 +323,21 @@ class WhisperIntelGUI(tk.Tk):
     # ------------------------------------------------------------------
     def _setup_drag_and_drop(self) -> None:
         self.file_listbox.bind("<Delete>", lambda _event: self._on_remove_selected())
+        if not _HAS_TKDND or DND_FILES is None:
+            return
         for target in (self.file_listbox, self.src_frame, self):
-            hook = enable_windows_drag_and_drop(target, self._handle_dropped_paths)
-            if hook is not None:
-                self._dnd_hooks.append(hook)
+            try:
+                target.drop_target_register(DND_FILES)
+                target.dnd_bind("<<Drop>>", self._on_tkdnd_drop)
+            except Exception:
+                pass
+
+    def _on_tkdnd_drop(self, event) -> str:
+        raw_data = getattr(event, "data", "")
+        if raw_data:
+            paths = list(self.tk.splitlist(raw_data))
+            self._handle_dropped_paths(paths)
+        return getattr(event, "action", "copy")
 
     def _handle_dropped_paths(self, raw_paths: list[str]) -> None:
         if self._is_running:

@@ -5,12 +5,12 @@ app:
   # 視窗標題列（支援 {title} 與 {version} 變數，也可直接寫純文字）
   window_title: "{title} v{version}"
   # 畫面上方主標題
-  title: "Whisper SRT 轉錄工具 — Intel GPU (OpenVINO)"
+  title: "Whisper SRT 轉錄工具 — Intel GPU (OpenVINO) by Leno Tsai"
   # 畫面上方副標題
-  subtitle: "延續 mp4_to_srt_intel_gpu.py ｜ 支援 Intel 內顯 / Arc GPU (OpenVINO GenAI) 批次轉錄繁體中文 SRT 字幕"
+  subtitle: "台北榮民總醫院-人事室智慧工具箱20261204 ｜ 支援 Intel 內顯 / Arc GPU (OpenVINO GenAI) 批次轉錄繁體中文 SRT 字幕"
   # 版本號
   version: "1.0.0"
 
 build:
   # 打包產出的 Windows 單一執行檔名稱（不含 .exe 副檔名）
-  exe_name: "WhisperSRT-IntelGPU"
+  exe_name: "vghtpe-hr-WhisperSRT-IntelGPU"

@@ -40,6 +40,7 @@ if sys.stderr is None:
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
+from app_config import format_window_title, load_app_config  # noqa: E402
 from whisper_intel_core import (  # noqa: E402
     DEVICE_OPTIONS,
     LANGUAGE_OPTIONS,
@@ -52,8 +53,11 @@ from whisper_intel_core import (  # noqa: E402
     setup_frozen_dll_paths,
 )
 
-APP_TITLE = "Whisper SRT 轉錄工具 — Intel GPU (OpenVINO)"
-APP_VERSION = "1.0.0"
+APP_CONFIG = load_app_config()
+APP_TITLE = APP_CONFIG["app"]["title"]
+APP_SUBTITLE = APP_CONFIG["app"]["subtitle"]
+APP_VERSION = APP_CONFIG["app"]["version"]
+APP_WINDOW_TITLE = format_window_title(APP_CONFIG)
 
 
 def enable_windows_dpi_awareness() -> None:
@@ -81,7 +85,7 @@ def open_folder_in_explorer(folder: Path) -> None:
 class WhisperIntelGUI(_BaseTk):
     def __init__(self, initial_paths: Optional[list[str]] = None) -> None:
         super().__init__()
-        self.title(f"{APP_TITLE} v{APP_VERSION}")
+        self.title(APP_WINDOW_TITLE)
         self.geometry("920x740")
         self.minsize(780, 620)
 
@@ -143,7 +147,7 @@ class WhisperIntelGUI(_BaseTk):
         ttk.Label(header, text=APP_TITLE, style="Title.TLabel").grid(row=0, column=0, sticky="w")
         ttk.Label(
             header,
-            text="延續 mp4_to_srt_intel_gpu.py ｜ 支援 Intel 內顯 / Arc GPU (OpenVINO GenAI) 批次轉錄繁體中文 SRT 字幕",
+            text=APP_SUBTITLE,
             style="Subtitle.TLabel",
         ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 

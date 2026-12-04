@@ -5,11 +5,24 @@ PyInstaller 打包設定檔：將 mp4_to_srt_intel_gpu_gui.py 打包為 Windows 
     pyinstaller --clean mp4_to_srt_intel_gpu_gui.spec
 """
 
+import os
+import sys
+
 from PyInstaller.utils.hooks import collect_all
 
-datas = []
+sys.path.insert(0, os.path.abspath("."))
+from app_config import load_app_config
+
+_cfg = load_app_config("app_config.yml")
+EXE_NAME = _cfg["build"]["exe_name"]
+
+datas = [
+    ("app_config.yml", "."),
+]
 binaries = []
 hiddenimports = [
+    "app_config",
+    "yaml",
     "whisper_intel_core",
     "opencc",
     "av",
@@ -73,7 +86,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name="WhisperSRT-IntelGPU",
+    name=EXE_NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

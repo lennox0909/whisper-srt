@@ -25,12 +25,16 @@ if (-not $SkipInstall) {
     pip install -r (Join-Path $PSScriptRoot "requirements-intel-gui.txt")
 }
 
-# 3. 使用 PyInstaller 打包為單一執行檔
+# 3. 從 app_config.yml 讀取執行檔名稱並以 PyInstaller 打包為單一執行檔
+$exeName = (& python -c "from app_config import load_app_config; print(load_app_config('app_config.yml')['build']['exe_name'])").Trim()
+if (-not $exeName) {
+    $exeName = "WhisperSRT-IntelGPU"
+}
 $specFile = Join-Path $PSScriptRoot "mp4_to_srt_intel_gpu_gui.spec"
-Write-Host "正在使用 PyInstaller 打包單一執行檔（需時約 1～3 分鐘）..." -ForegroundColor Cyan
+Write-Host "正在使用 PyInstaller 打包單一執行檔：$exeName.exe（需時約 1～3 分鐘）..." -ForegroundColor Cyan
 pyinstaller --clean --noconfirm $specFile
 
-$exePath = Join-Path $PSScriptRoot "dist\WhisperSRT-IntelGPU.exe"
+$exePath = Join-Path $PSScriptRoot "dist\$exeName.exe"
 if (Test-Path $exePath) {
     $sizeMB = [math]::Round((Get-Item $exePath).Length / 1MB, 1)
     Write-Host ""

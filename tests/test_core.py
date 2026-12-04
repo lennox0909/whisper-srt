@@ -65,5 +65,39 @@ class TestWhisperIntelCore(unittest.TestCase):
         self.assertEqual(get_default_cache_dir(prefer_local=True), Path("ov_cache"))
 
 
+class TestAppConfig(unittest.TestCase):
+    def test_load_project_app_config(self) -> None:
+        from app_config import format_window_title, load_app_config
+
+        cfg = load_app_config()
+        self.assertEqual(cfg["build"]["exe_name"], "WhisperSRT-IntelGPU")
+        self.assertIn("Whisper SRT", cfg["app"]["title"])
+        self.assertIn(cfg["app"]["version"], format_window_title(cfg))
+
+    def test_load_custom_yaml_and_fallback_parser(self) -> None:
+        from app_config import _parse_simple_yaml, format_window_title, load_app_config
+
+        custom_yaml = (
+            'app:\n'
+            '  window_title: "{title} ({version})"\n'
+            '  title: "我的字幕工具"\n'
+            '  subtitle: "自訂副標題"\n'
+            '  version: "2.1.0"\n'
+            'build:\n'
+            '  exe_name: "MyWhisperTool"\n'
+        )
+        parsed = _parse_simple_yaml(custom_yaml)
+        self.assertEqual(parsed["build"]["exe_name"], "MyWhisperTool")
+        self.assertEqual(parsed["app"]["title"], "我的字幕工具")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "app_config.yml"
+            p.write_text(custom_yaml, encoding="utf-8")
+            cfg = load_app_config(p)
+            self.assertEqual(cfg["build"]["exe_name"], "MyWhisperTool")
+            self.assertEqual(cfg["app"]["subtitle"], "自訂副標題")
+            self.assertEqual(format_window_title(cfg), "我的字幕工具 (2.1.0)")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,5 +5,6 @@ numpy
 opencc-python-reimplemented
 huggingface-hub
 certifi
+PyYAML
 tkinterdnd2
 pyinstaller>=6.10.0

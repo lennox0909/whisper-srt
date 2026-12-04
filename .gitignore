@@ -3,6 +3,10 @@ venv/
 .venv/
 env/
 
+build/
+dist/
+*.spec
+
 # Python 快取與暫存檔
 __pycache__/
 *.py[cod]

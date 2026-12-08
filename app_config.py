@@ -15,6 +15,13 @@ DEFAULT_APP_CONFIG: dict[str, dict[str, str]] = {
     "build": {
         "exe_name": "WhisperSRT-IntelGPU",
     },
+    "macos": {
+        "window_title": "{title} v{version}",
+        "title": "Whisper SRT 轉錄工具 — Apple Silicon (MLX GPU)",
+        "subtitle": "專為 macOS M 系列晶片打造 ｜ 支援 Metal GPU 加速、Finder 拖曳與批次轉錄繁體中文 SRT 字幕",
+        "app_name": "WhisperSRT-AppleSilicon",
+        "bundle_id": "com.lennox0909.whispersrt.mlx",
+    },
 }
 
 
@@ -67,15 +74,18 @@ def _load_yaml_text(text: str) -> dict[str, Any]:
 
 
 def resolve_config_path(config_path: Optional[str | Path] = None) -> Optional[Path]:
-    """尋找 app_config.yml（支援 .exe 同層外部覆寫、PyInstaller 內嵌與開發目錄）"""
+    """尋找 app_config.yml（支援 .exe / .app 同層外部覆寫、PyInstaller 內嵌與開發目錄）"""
     if config_path is not None:
         p = Path(config_path)
         return p if p.is_file() else None
 
     candidates: list[Path] = []
     if getattr(sys, "frozen", False):
-        # 允許使用者在 .exe 同資料夾放置外部 app_config.yml 覆寫文字，免重新打包
-        candidates.append(Path(sys.executable).resolve().parent / "app_config.yml")
+        exe_path = Path(sys.executable).resolve()
+        # Windows: .exe 同資料夾；macOS .app: Foo.app/Contents/MacOS/Foo -> parents[3] 為 .app 同資料夾
+        candidates.append(exe_path.parent / "app_config.yml")
+        if sys.platform == "darwin" and len(exe_path.parents) >= 4 and exe_path.parents[2].suffix == ".app":
+            candidates.append(exe_path.parents[3] / "app_config.yml")
         meipass = getattr(sys, "_MEIPASS", None)
         if meipass:
             candidates.append(Path(meipass) / "app_config.yml")
@@ -100,7 +110,7 @@ def load_app_config(config_path: Optional[str | Path] = None) -> dict[str, dict[
     except Exception:
         return cfg
 
-    for section in ("app", "build"):
+    for section in ("app", "build", "macos"):
         sec_data = raw.get(section)
         if isinstance(sec_data, dict):
             for key, default_val in cfg[section].items():
@@ -112,14 +122,15 @@ def load_app_config(config_path: Optional[str | Path] = None) -> dict[str, dict[
     return cfg
 
 
-def format_window_title(cfg: dict[str, dict[str, str]]) -> str:
+def format_window_title(cfg: dict[str, dict[str, str]], section: str = "app") -> str:
+    sec_cfg = cfg.get(section, cfg["app"])
     app_cfg = cfg["app"]
-    template = app_cfg.get("window_title", "{title} v{version}")
+    template = sec_cfg.get("window_title", app_cfg.get("window_title", "{title} v{version}"))
     try:
         return template.format(
-            title=app_cfg.get("title", ""),
+            title=sec_cfg.get("title", app_cfg.get("title", "")),
             version=app_cfg.get("version", ""),
-            subtitle=app_cfg.get("subtitle", ""),
+            subtitle=sec_cfg.get("subtitle", app_cfg.get("subtitle", "")),
         )
     except Exception:
         return template

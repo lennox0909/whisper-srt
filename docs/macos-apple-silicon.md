@@ -82,6 +82,28 @@ python mp4_to_srt_mlx.py "/Users/你的名稱/Movies/測試影片.mp4" --model s
 
 ---
 
+## 步驟四（選用）：打包成 macOS 獨立應用程式（`.app`）與發布 Release
+
+1. **自訂標題與 App 名稱**：編輯專案根目錄的 `app_config.yml` 中的 `macos` 區塊（`title`、`subtitle`、`app_name`、`bundle_id`）與 `app.version`。
+2. **一鍵打包 `.app` 與 `.zip`**：
+   ```bash
+   chmod +x build_macos_app.sh publish_release_macos.sh
+   ./build_macos_app.sh
+   # 若套件皆已安裝，可加 --skip-install 加速重新打包：
+   ./build_macos_app.sh --skip-install
+   ```
+   產出位置：`dist/<app_name>.app` 與 `dist/<app_name>-macOS-arm64.zip`。
+3. **一鍵發布至 GitHub Release**（需先安裝並登入 `gh`：`brew install gh && gh auth login`）：
+   ```bash
+   ./publish_release_macos.sh
+   # 可選 --draft 先建立草稿，或 --rebuild --skip-install 先重打包再發布
+   ```
+   若同版本 Tag（例如 `v1.0.0`）已由 Windows 端建立 Release，腳本會自動將 macOS `.zip` 附加到同一個 Release 頁面上。
+
+更多細節請見 [docs/packaging-guide.md](packaging-guide.md)。
+
+---
+
 ## 常見問題與排除
 
 1. **執行 `mp4_to_srt_mlx_gui.py` 出現 `ModuleNotFoundError: No module named '_tkinter'`**

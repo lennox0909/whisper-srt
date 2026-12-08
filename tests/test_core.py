@@ -74,6 +74,9 @@ class TestAppConfig(unittest.TestCase):
         self.assertTrue(cfg["app"]["title"].strip())
         self.assertTrue(cfg["app"]["version"].strip())
         self.assertTrue(format_window_title(cfg).strip())
+        self.assertTrue(cfg["macos"]["app_name"].strip())
+        self.assertTrue(cfg["macos"]["title"].strip())
+        self.assertTrue(format_window_title(cfg, section="macos").strip())
 
     def test_load_custom_yaml_and_fallback_parser(self) -> None:
         from app_config import _parse_simple_yaml, format_window_title, load_app_config

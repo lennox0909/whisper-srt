@@ -27,11 +27,14 @@ whisper-srt/
 ├── mp4_to_srt_mlx.py                # macOS Apple Silicon 命令列版
 ├── mp4_to_srt.py                    # NVIDIA CUDA / CPU 命令列版（faster-whisper）
 ├── mp4_to_srt_intel_gpu_gui.spec    # PyInstaller 單一執行檔打包設定（Windows）
+├── mp4_to_srt_mlx_gui.spec          # PyInstaller 應用程式打包設定（macOS Apple Silicon）
 ├── setup_venv.ps1                   # Windows 一鍵建立 Python 3.12 虛擬環境與 VS Code 設定
 ├── setup_venv_macos.sh              # macOS M 系列一鍵建立 Python 3.12 虛擬環境與 MLX 套件
 ├── build_exe.ps1                    # Windows 一鍵打包 GUI 單一執行檔 (.exe)
 ├── build_intel_gpu.ps1              # Windows 打包 CLI 資料夾版 (--onedir) 並壓縮日期 ZIP
+├── build_macos_app.sh               # macOS M 系列一鍵打包 .app 與發布用 .zip
 ├── publish_release.ps1              # Windows 一鍵將本機打包的 .exe 發布至 GitHub Release
+├── publish_release_macos.sh         # macOS M 系列一鍵將本機打包的 .zip 發布至 GitHub Release
 ├── requirements-intel-gui.txt       # Windows Intel GPU GUI 與打包相依套件
 ├── requirements-macos-mlx.txt       # macOS Apple Silicon (MLX) 執行與 GUI 相依套件
 ├── RELEASE_NOTES.md                 # GitHub Release 版本與使用說明範本
@@ -132,21 +135,44 @@ python mp4_to_srt.py "D:\Videos\我的影片.mp4"
 
 ## 自訂標題、打包單一執行檔與發布 Release
 
-1. **修改文字與檔名**：編輯 [app_config.yml](app_config.yml) 中的 `title`、`subtitle`、`version` 與 `exe_name`。
-2. **本機一鍵打包 `.exe`**：
+所有標題文字、版本號與輸出檔名皆統一由 [app_config.yml](app_config.yml) 管理：
+
+* **Windows 設定**：編輯 `app`（`title`、`subtitle`、`version`）與 `build.exe_name`。
+* **macOS M 系列設定**：編輯 `macos`（`title`、`subtitle`、`app_name`、`bundle_id`）與 `app.version`。
+
+### Windows（Intel GPU 單一執行檔 `.exe`）
+
+1. **本機一鍵打包 `.exe`**：
    ```powershell
    .\build_exe.ps1
    # 若套件皆已安裝，可加 -SkipInstall 加速重新打包：
    .\build_exe.ps1 -SkipInstall
    ```
    產出位置：`dist\<exe_name>.exe`。
-3. **本機一鍵發布 GitHub Release**：編輯 [RELEASE_NOTES.md](RELEASE_NOTES.md) 後執行：
+2. **本機一鍵發布 GitHub Release**：編輯 [RELEASE_NOTES.md](RELEASE_NOTES.md) 後執行：
    ```powershell
    .\publish_release.ps1
    # 可選 -Draft 先建立草稿，或 -Rebuild -SkipInstall 先重打包再發布
    ```
 
-完整打包選項（包含 `--onedir` 資料夾版與 GitHub Actions 手動建置）請參考 [docs/packaging-guide.md](docs/packaging-guide.md)。
+### macOS Apple Silicon（M1 / M2 / M3 / M4 獨立應用程式 `.app` / `.zip`）
+
+1. **本機一鍵打包 `.app` 與發布用 `.zip`**：
+   ```bash
+   chmod +x build_macos_app.sh publish_release_macos.sh
+   ./build_macos_app.sh
+   # 若套件皆已安裝，可加 --skip-install 加速重新打包：
+   ./build_macos_app.sh --skip-install
+   ```
+   產出位置：`dist/<app_name>.app` 與 `dist/<app_name>-macOS-arm64.zip`。
+2. **本機一鍵發布 GitHub Release**（需先安裝並登入 `gh`：`brew install gh && gh auth login`）：
+   ```bash
+   ./publish_release_macos.sh
+   # 可選 --draft 先建立草稿，或 --rebuild --skip-install 先重打包再發布
+   ```
+   *(若同版本 Tag 已先由 Windows 建立 Release，腳本會自動將 macOS `.zip` 附加到同一個 Release 底下。)*
+
+完整打包選項（包含 Windows `--onedir` 資料夾版、macOS Gatekeeper 提醒與 GitHub Actions 手動建置）請參考 [docs/packaging-guide.md](docs/packaging-guide.md)。
 
 ---
 

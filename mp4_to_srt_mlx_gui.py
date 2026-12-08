@@ -39,7 +39,7 @@ if sys.stderr is None:
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
-from app_config import load_app_config  # noqa: E402
+from app_config import format_window_title, load_app_config  # noqa: E402
 from whisper_mlx_core import (  # noqa: E402
     LANGUAGE_OPTIONS,
     MLX_MODEL_DESCRIPTIONS,
@@ -51,9 +51,9 @@ from whisper_mlx_core import (  # noqa: E402
 
 APP_CONFIG = load_app_config()
 APP_VERSION = APP_CONFIG["app"]["version"]
-APP_TITLE = "Whisper SRT 轉錄工具 — Apple Silicon (MLX GPU)"
-APP_SUBTITLE = "專為 macOS M 系列晶片打造 ｜ 支援 Metal GPU 加速、Finder 拖曳與批次轉錄繁體中文 SRT 字幕"
-APP_WINDOW_TITLE = f"{APP_TITLE} v{APP_VERSION}"
+APP_TITLE = APP_CONFIG["macos"]["title"]
+APP_SUBTITLE = APP_CONFIG["macos"]["subtitle"]
+APP_WINDOW_TITLE = format_window_title(APP_CONFIG, section="macos")
 
 
 def open_folder_in_finder(folder: Path) -> None:

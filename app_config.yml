@@ -14,3 +14,15 @@ app:
 build:
   # 打包產出的 Windows 單一執行檔名稱（不含 .exe 副檔名）
   exe_name: "vghtpe-hr-WhisperSRT-IntelGPU"
+
+macos:
+  # macOS 視窗標題列（支援 {title} 與 {version} 變數，也可直接寫純文字）
+  window_title: "{title} v{version}"
+  # macOS 畫面上方主標題
+  title: "Whisper SRT 轉錄工具 — Apple Silicon (MLX GPU)"
+  # macOS 畫面上方副標題
+  subtitle: "專為 macOS M 系列晶片打造 ｜ 支援 Metal GPU 加速、Finder 拖曳與批次轉錄繁體中文 SRT 字幕"
+  # macOS 打包產出的 .app 與發布 .zip 名稱（不含副檔名）
+  app_name: "WhisperSRT-AppleSilicon"
+  # macOS App Bundle Identifier
+  bundle_id: "com.lennox0909.whispersrt.mlx"

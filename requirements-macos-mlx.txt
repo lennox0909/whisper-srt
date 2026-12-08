@@ -1,0 +1,9 @@
+# macOS Apple Silicon (M1 / M2 / M3 / M4) MLX GPU 加速執行與 GUI 相依套件
+mlx-whisper>=0.4.0
+av<19
+numpy
+opencc-python-reimplemented
+huggingface-hub
+certifi
+PyYAML
+tkinterdnd2

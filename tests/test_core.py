@@ -100,5 +100,55 @@ class TestAppConfig(unittest.TestCase):
             self.assertEqual(format_window_title(cfg), "我的字幕工具 (2.1.0)")
 
 
+class TestMLXCore(unittest.TestCase):
+    def test_mlx_model_map(self) -> None:
+        from whisper_mlx_core import MLX_MODEL_MAP
+
+        self.assertIn("large-v3-turbo", MLX_MODEL_MAP)
+        self.assertIn("large-v3", MLX_MODEL_MAP)
+        self.assertIn("medium", MLX_MODEL_MAP)
+        self.assertIn("small", MLX_MODEL_MAP)
+
+    def test_mlx_engine_transcribe_with_mocks(self) -> None:
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import whisper_mlx_core as mlx_core
+
+        fake_mlx = SimpleNamespace(
+            transcribe=lambda audio, **kwargs: {
+                "segments": [
+                    {"start": 0.0, "end": 4.0, "text": "大家好，歡迎使用Apple Silicon進行快速語音轉錄！"}
+                ]
+            }
+        )
+        fake_opencc = SimpleNamespace(OpenCC=lambda mode: SimpleNamespace(convert=lambda s: s))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "sample.mp4"
+            video.write_bytes(b"")
+
+            with (
+                patch.dict(sys.modules, {"mlx_whisper": fake_mlx, "opencc": fake_opencc}),
+                patch.object(mlx_core, "decode_audio_to_float32", return_value=[0.0] * 16000),
+            ):
+                engine = mlx_core.MLXWhisperEngine()
+                srts = engine.transcribe_files(
+                    video_files=[video],
+                    model_key="large-v3-turbo",
+                    opencc_mode="s2twp",
+                    max_chars=15,
+                    language_key="zh",
+                )
+                self.assertEqual(len(srts), 1)
+                content = srts[0].read_text(encoding="utf-8")
+                self.assertIn("00:00:00,000 -->", content)
+                self.assertIn("00:00:04,000", content)
+                self.assertIn("Apple", content)
+                self.assertIn("Silicon", content)
+
+
 if __name__ == "__main__":
     unittest.main()

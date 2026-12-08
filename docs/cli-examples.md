@@ -54,4 +54,22 @@ Get-ChildItem "D:\Videos\*.mp4" | ForEach-Object {
 }
 ```
 
-轉換完成後，`.srt` 字幕檔會自動儲存在與原影片相同的資料夾與檔名位置。
+---
+
+## 3. macOS Apple Silicon（MLX GPU）— `mp4_to_srt_mlx.py`
+
+```bash
+# 轉換單一影片（預設 large-v3-turbo、s2twp 台灣繁體、每段最多 20 字）
+python mp4_to_srt_mlx.py "/Users/你的名稱/Movies/我的影片.mp4"
+
+# 批次轉換整個資料夾內的所有支援影音檔
+python mp4_to_srt_mlx.py "/Users/你的名稱/Movies"
+
+# 包含子資料夾並指定輸出資料夾
+python mp4_to_srt_mlx.py "/Users/你的名稱/Movies" --recursive --output-dir "/Users/你的名稱/Desktop/srt"
+
+# 8GB 記憶體 Mac 改用 small 模型
+python mp4_to_srt_mlx.py "/Users/你的名稱/Movies" --model small
+```
+
+轉換完成後，`.srt` 字幕檔會自動儲存在與原影片相同的資料夾與檔名位置（或 `--output-dir` 指定的路徑）。

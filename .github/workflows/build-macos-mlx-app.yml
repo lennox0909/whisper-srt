@@ -47,6 +47,8 @@ jobs:
           find "dist/${APP_NAME}.app" -name "*metallib*" -print
           # Apple Silicon (arm64) 執行前進行 ad-hoc 簽章
           codesign --force --deep --sign - "dist/${APP_NAME}.app"
+          # 驗證打包後的 .app 內部所有推論相依套件（mlx_whisper / scipy / av / opencc）皆可正常匯入
+          "dist/${APP_NAME}.app/Contents/MacOS/${APP_NAME}" --self-test
           ditto -c -k --sequesterRsrc --keepParent "dist/${APP_NAME}.app" "dist/${APP_NAME}-macOS-arm64.zip"
           ls -lh "dist/${APP_NAME}-macOS-arm64.zip"
 

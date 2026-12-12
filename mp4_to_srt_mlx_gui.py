@@ -584,7 +584,21 @@ class WhisperMLXGUI(_BaseTk):
         self.destroy()
 
 
+def _run_self_test() -> None:
+    import av  # noqa: F401
+    import huggingface_hub  # noqa: F401
+    import mlx.core as mx  # noqa: F401
+    import mlx_whisper  # noqa: F401
+    import opencc  # noqa: F401
+    import scipy.signal  # noqa: F401
+
+    print("SELF_TEST_OK")
+
+
 def main() -> None:
+    if "--self-test" in sys.argv[1:]:
+        _run_self_test()
+        return
     app = WhisperMLXGUI(initial_paths=sys.argv[1:])
     app.mainloop()
 

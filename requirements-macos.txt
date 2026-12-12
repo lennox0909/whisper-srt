@@ -1,0 +1,7 @@
+# macOS 系統內建語音模型 (Apple Speech) GUI 與打包精簡相依套件（免下載 Whisper 模型）
+av<19
+numpy
+opencc-python-reimplemented
+PyYAML
+tkinterdnd2
+pyinstaller>=6.10.0

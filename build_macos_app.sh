@@ -58,7 +58,11 @@ if [[ ! -d "$APP_BUNDLE" ]]; then
   exit 1
 fi
 
-# 4. 使用 macOS 原生 ditto 壓縮為發布用 .zip（完整保留 .app 權限與結構）
+# 4. Apple Silicon (arm64) 需進行 ad-hoc 簽章
+echo "正在對 ${APP_NAME}.app 進行 ad-hoc 簽章..."
+codesign --force --deep --sign - "$APP_BUNDLE"
+
+# 5. 使用 macOS 原生 ditto 壓縮為發布用 .zip（完整保留 .app 權限與結構）
 rm -f "$ZIP_PATH"
 echo "正在壓縮為發布檔：$(basename "$ZIP_PATH") ..."
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"

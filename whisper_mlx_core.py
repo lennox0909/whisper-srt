@@ -120,7 +120,7 @@ class MLXWhisperEngine:
             if lang_code:
                 transcribe_kwargs["language"] = lang_code
                 if lang_code == "zh":
-                    transcribe_kwargs["initial_prompt"] = "以下是繁體中文的句子。"
+                    transcribe_kwargs["initial_prompt"] = "以下是繁體中文與英文混合的演講內容。"
 
             result = mlx_whisper.transcribe(raw_speech, **transcribe_kwargs)
             segments = result.get("segments", []) if isinstance(result, dict) else []

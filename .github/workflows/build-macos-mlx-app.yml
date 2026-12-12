@@ -1,0 +1,58 @@
+name: Build macOS App (Apple Silicon MLX Whisper)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-mlx-app:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Python 3.12 and Tk via Homebrew
+        run: |
+          brew install python@3.12 python-tk@3.12
+          /opt/homebrew/opt/python@3.12/bin/python3.12 --version
+          /opt/homebrew/opt/python@3.12/bin/python3.12 -c "import tkinter; print('Tk version:', tkinter.TkVersion)"
+
+      - name: Create venv and install MLX dependencies
+        run: |
+          /opt/homebrew/opt/python@3.12/bin/python3.12 -m venv venv
+          source venv/bin/activate
+          python -m pip install --upgrade pip
+          pip install -r requirements-macos-mlx.txt
+          python -c "import mlx.core as mx, mlx_whisper; print('MLX OK, default device:', mx.default_device())"
+
+      - name: Run unit tests
+        run: |
+          source venv/bin/activate
+          python -m unittest discover -s tests -v
+
+      - name: Build macOS MLX .app and zip archive
+        id: build_app
+        run: |
+          source venv/bin/activate
+          APP_NAME="$(python -c "from app_config import load_app_config; print(load_app_config('app_config.yml')['macos']['app_name'])" | tr -d '\r\n')"
+          echo "app_name=${APP_NAME}" >> "$GITHUB_OUTPUT"
+          pyinstaller --clean --noconfirm mp4_to_srt_mlx_gui.spec
+          # 確認 MLX Metal 著色器 mlx.metallib 已完整封裝進 .app
+          find "dist/${APP_NAME}.app" -name "*metallib*" -print
+          # Apple Silicon (arm64) 執行前進行 ad-hoc 簽章
+          codesign --force --deep --sign - "dist/${APP_NAME}.app"
+          ditto -c -k --sequesterRsrc --keepParent "dist/${APP_NAME}.app" "dist/${APP_NAME}-macOS-arm64.zip"
+          ls -lh "dist/${APP_NAME}-macOS-arm64.zip"
+
+      - name: Upload macOS MLX App artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build_app.outputs.app_name }}-macOS-arm64
+          path: dist/${{ steps.build_app.outputs.app_name }}-macOS-arm64.zip
+          if-no-files-found: error

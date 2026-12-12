@@ -48,6 +48,16 @@ def main() -> None:
         default=None,
         help="自訂 SRT 輸出資料夾（省略則輸出於原影片同資料夾）",
     )
+    parser.add_argument(
+        "--context",
+        default=None,
+        help="自訂專有名詞提示（以逗號分隔，例如：\"Whisper,OpenVINO,Apple Silicon\"）",
+    )
+    parser.add_argument(
+        "--context-file",
+        default=None,
+        help="從文字檔讀取自訂專有名詞提示（每行一個詞彙或以逗號分隔）",
+    )
     args = parser.parse_args()
 
     target = Path(args.input).expanduser()
@@ -66,6 +76,16 @@ def main() -> None:
 
     output_dir = Path(args.output_dir).expanduser() if args.output_dir else None
 
+    context_sources: list[str] = []
+    if args.context:
+        context_sources.append(args.context)
+    if args.context_file:
+        ctx_path = Path(args.context_file).expanduser()
+        if not ctx_path.is_file():
+            print(f"錯誤：找不到詞庫檔案 -> {ctx_path}")
+            sys.exit(1)
+        context_sources.append(ctx_path.read_text(encoding="utf-8"))
+
     engine = MacOSSpeechEngine()
     engine.transcribe_files(
         video_files=video_files,
@@ -73,6 +93,7 @@ def main() -> None:
         on_device_only=(not args.allow_cloud),
         opencc_mode=args.opencc,
         max_chars=args.max_chars,
+        contextual_strings=context_sources or None,
         output_dir=output_dir,
         on_log=print,
         on_subtitle=print,

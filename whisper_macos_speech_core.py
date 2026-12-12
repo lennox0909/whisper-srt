@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -39,9 +40,31 @@ __all__ = [
     "split_chunk_proportional",
     "split_long_text",
     "split_audio_by_silence",
+    "parse_contextual_strings",
     "resolve_speech_helper_binary",
     "MacOSSpeechEngine",
 ]
+
+
+def parse_contextual_strings(raw: Optional[str | list[str]]) -> list[str]:
+    """將逗號／頓號／分號／換行分隔的自訂專有名詞文字整理為去重清單"""
+    if not raw:
+        return []
+    pieces: list[str] = []
+    if isinstance(raw, str):
+        pieces = re.split(r"[,，、;；\r\n]+", raw)
+    else:
+        for item in raw:
+            pieces.extend(re.split(r"[,，、;；\r\n]+", str(item)))
+
+    seen: set[str] = set()
+    terms: list[str] = []
+    for p in pieces:
+        cleaned = p.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            terms.append(cleaned)
+    return terms
 
 
 def resolve_speech_helper_binary() -> Optional[Path]:
@@ -257,6 +280,7 @@ class MacOSSpeechEngine:
         on_device_only: bool = True,
         opencc_mode: str = "none",
         max_chars: int = 20,
+        contextual_strings: Optional[str | list[str]] = None,
         output_dir: Optional[Path] = None,
         stop_event: Optional[threading.Event] = None,
         on_log: Optional[Callable[[str], None]] = None,
@@ -268,6 +292,7 @@ class MacOSSpeechEngine:
             raise ValueError("沒有可轉換的影音檔案。")
 
         helper_bin = ensure_speech_helper_binary(on_log=on_log)
+        context_terms = parse_contextual_strings(contextual_strings)
 
         cc = None
         if opencc_mode != "none":
@@ -281,6 +306,10 @@ class MacOSSpeechEngine:
         mode_label = "本機離線模型 (On-Device)" if on_device_only else "本機優先（必要時雲端輔助）"
         if on_log:
             on_log(f"使用 macOS 系統內建語音模型 | 語系={locale} | 模式={mode_label}")
+            if context_terms:
+                preview = ", ".join(context_terms[:10])
+                suffix = f" ...等共 {len(context_terms)} 個詞彙" if len(context_terms) > 10 else ""
+                on_log(f"已套用自訂專有名詞提示（{len(context_terms)} 個）：{preview}{suffix}")
 
         generated_srts: list[Path] = []
         total = len(video_files)
@@ -312,6 +341,11 @@ class MacOSSpeechEngine:
                 srt_path, "w", encoding="utf-8"
             ) as f:
                 tmp_root = Path(tmp_dir)
+                context_file: Optional[Path] = None
+                if context_terms:
+                    context_file = tmp_root / "context_terms.txt"
+                    context_file.write_text("\n".join(context_terms), encoding="utf-8")
+
                 for chunk_i, (offset_sec, chunk_samples) in enumerate(audio_chunks, start=1):
                     if stop_event and stop_event.is_set():
                         if on_log:
@@ -330,6 +364,8 @@ class MacOSSpeechEngine:
                     cmd = [str(helper_bin), str(wav_path), locale]
                     if not on_device_only:
                         cmd.append("--allow-cloud")
+                    if context_file is not None:
+                        cmd.extend(["--context-file", str(context_file)])
 
                     proc = subprocess.run(cmd, capture_output=True, text=True)
                     if proc.returncode != 0:

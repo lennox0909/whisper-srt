@@ -40,15 +40,57 @@ func waitUntil(_ condition: @escaping () -> Bool, timeoutSeconds: Double = 300.0
     return condition()
 }
 
+func parseContextTerms(_ raw: String) -> [String] {
+    let separators = CharacterSet(charactersIn: ",，、;；\r\n")
+    var seen = Set<String>()
+    var results: [String] = []
+    for part in raw.components(separatedBy: separators) {
+        let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && !seen.contains(trimmed) {
+            seen.insert(trimmed)
+            results.append(trimmed)
+        }
+    }
+    return results
+}
+
 let args = CommandLine.arguments
 if args.count < 2 || args.contains("--help") || args.contains("-h") {
-    emitError("用法：macos_speech_helper <audio_wav_path> [locale=zh-TW] [--allow-cloud]", code: 2)
+    emitError(
+        "用法：macos_speech_helper <audio_wav_path> [locale=zh-TW] [--allow-cloud] [--context \"term1,term2\"] [--context-file path]",
+        code: 2
+    )
 }
 
 let audioPath = args[1]
 let localeId = (args.count >= 3 && !args[2].hasPrefix("--")) ? args[2] : "zh-TW"
 let allowCloud = args.contains("--allow-cloud")
 let fileURL = URL(fileURLWithPath: audioPath)
+
+var contextualTerms: [String] = []
+var idx = 2
+while idx < args.count {
+    if args[idx] == "--context", idx + 1 < args.count {
+        contextualTerms.append(contentsOf: parseContextTerms(args[idx + 1]))
+        idx += 2
+        continue
+    }
+    if args[idx] == "--context-file", idx + 1 < args.count {
+        let ctxPath = args[idx + 1]
+        if let content = try? String(contentsOfFile: ctxPath, encoding: .utf8) {
+            contextualTerms.append(contentsOf: parseContextTerms(content))
+        }
+        idx += 2
+        continue
+    }
+    idx += 1
+}
+
+// 去重並維持原順序
+if !contextualTerms.isEmpty {
+    var seen = Set<String>()
+    contextualTerms = contextualTerms.filter { seen.insert($0).inserted }
+}
 
 guard FileManager.default.fileExists(atPath: audioPath) else {
     emitError("找不到音訊檔案：\(audioPath)")
@@ -85,6 +127,9 @@ let request = SFSpeechURLRecognitionRequest(url: fileURL)
 request.shouldReportPartialResults = false
 if #available(macOS 13.0, *) {
     request.addsPunctuation = true
+}
+if !contextualTerms.isEmpty {
+    request.contextualStrings = contextualTerms
 }
 
 if !allowCloud {

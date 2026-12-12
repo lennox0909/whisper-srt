@@ -43,6 +43,7 @@ from whisper_macos_speech_core import (  # noqa: E402
     SUPPORTED_MEDIA_EXTENSIONS,
     MacOSSpeechEngine,
     collect_media_files,
+    parse_contextual_strings,
 )
 
 APP_CONFIG = load_app_config()
@@ -223,6 +224,25 @@ class MacOSSpeechGUI(_BaseTk):
         self.btn_reset_out = ttk.Button(out_frame, text="同原檔", width=7, command=lambda: self.var_output_dir.set(""))
         self.btn_reset_out.grid(row=0, column=2)
 
+        ttk.Label(opt_frame, text="專有名詞提示：").grid(row=3, column=0, sticky="w", padx=(0, 6), pady=4)
+        ctx_frame = ttk.Frame(opt_frame)
+        ctx_frame.grid(row=3, column=1, columnspan=3, sticky="ew", pady=4)
+        ctx_frame.columnconfigure(0, weight=1)
+
+        self.var_context = tk.StringVar(value="")
+        self.ent_context = ttk.Entry(ctx_frame, textvariable=self.var_context)
+        self.ent_context.grid(row=0, column=0, sticky="ew", padx=(0, 6))
+        self.btn_import_ctx = ttk.Button(ctx_frame, text="匯入詞庫", width=8, command=self._on_import_context)
+        self.btn_import_ctx.grid(row=0, column=1, padx=(0, 6))
+        self.btn_clear_ctx = ttk.Button(ctx_frame, text="清空", width=6, command=lambda: self.var_context.set(""))
+        self.btn_clear_ctx.grid(row=0, column=2)
+
+        ttk.Label(
+            opt_frame,
+            text="選填：輸入中英文專有名詞或縮寫（逗號分隔，如 Whisper, OpenVINO, Apple Silicon, Kubernetes），可提升辨識準確度",
+            style="Subtitle.TLabel",
+        ).grid(row=4, column=1, columnspan=3, sticky="w", pady=(0, 2))
+
         # 3. 進度與日誌區
         log_frame = ttk.LabelFrame(container, text="3. 執行狀態與即時字幕", padding=10)
         log_frame.grid(row=3, column=0, sticky="nsew")
@@ -385,6 +405,22 @@ class MacOSSpeechGUI(_BaseTk):
         if folder:
             self.var_output_dir.set(folder)
 
+    def _on_import_context(self) -> None:
+        file_path = filedialog.askopenfilename(
+            title="選擇專有名詞詞庫文字檔（每行一個詞彙或逗號分隔）",
+            filetypes=[("文字檔", "*.txt"), ("所有檔案", "*.*")],
+        )
+        if not file_path:
+            return
+        try:
+            content = Path(file_path).read_text(encoding="utf-8-sig")
+        except Exception as exc:
+            messagebox.showerror("讀取失敗", f"無法讀取詞庫檔案：\n{exc}")
+            return
+        merged = parse_contextual_strings([self.var_context.get(), content])
+        self.var_context.set(", ".join(merged))
+        self._append_log(f"已匯入專有名詞詞庫（目前共 {len(merged)} 個詞彙）。")
+
     # ------------------------------------------------------------------
     # 日誌與 Finder 工具
     # ------------------------------------------------------------------
@@ -438,6 +474,9 @@ class MacOSSpeechGUI(_BaseTk):
             self.ent_output_dir,
             self.btn_browse_out,
             self.btn_reset_out,
+            self.ent_context,
+            self.btn_import_ctx,
+            self.btn_clear_ctx,
             self.btn_start,
         ):
             w.configure(state=state)
@@ -467,6 +506,7 @@ class MacOSSpeechGUI(_BaseTk):
         opencc_mode = self._opencc_label_to_key[self.var_opencc.get()]
         custom_out = self.var_output_dir.get().strip()
         output_dir = Path(custom_out) if custom_out else None
+        context_raw = self.var_context.get().strip()
 
         files_snapshot = list(self._files)
         self._stop_event.clear()
@@ -483,7 +523,7 @@ class MacOSSpeechGUI(_BaseTk):
 
         self._worker_thread = threading.Thread(
             target=self._run_worker,
-            args=(files_snapshot, locale, on_device_only, opencc_mode, max_chars, output_dir),
+            args=(files_snapshot, locale, on_device_only, opencc_mode, max_chars, context_raw, output_dir),
             daemon=True,
         )
         self._worker_thread.start()
@@ -503,6 +543,7 @@ class MacOSSpeechGUI(_BaseTk):
         on_device_only: bool,
         opencc_mode: str,
         max_chars: int,
+        context_raw: str,
         output_dir: Optional[Path],
     ) -> None:
         try:
@@ -512,6 +553,7 @@ class MacOSSpeechGUI(_BaseTk):
                 on_device_only=on_device_only,
                 opencc_mode=opencc_mode,
                 max_chars=max_chars,
+                contextual_strings=context_raw or None,
                 output_dir=output_dir,
                 stop_event=self._stop_event,
                 on_log=lambda msg: self._event_queue.put(("log", msg)),

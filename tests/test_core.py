@@ -153,5 +153,124 @@ class TestMLXCore(unittest.TestCase):
                 self.assertIn("Silicon", content)
 
 
+class TestMacOSSpeechCore(unittest.TestCase):
+    def test_split_audio_by_silence_finds_quiet_cut(self) -> None:
+        from whisper_macos_speech_core import split_audio_by_silence
+
+        sr = 100  # 低取樣率即可快速驗證靜音切點演算法
+        # 70 秒音訊，在第 42 秒處插入 1 秒完全靜音
+        audio = [0.2] * (70 * sr)
+        for i in range(42 * sr, 43 * sr):
+            audio[i] = 0.0
+
+        chunks = split_audio_by_silence(audio, sampling_rate=sr)
+        self.assertEqual(len(chunks), 2)
+        self.assertAlmostEqual(chunks[0][0], 0.0)
+        # 第二段起始點應落在 42~43 秒的靜音區間內
+        self.assertGreaterEqual(chunks[1][0], 41.9)
+        self.assertLessEqual(chunks[1][0], 43.1)
+
+    def test_macos_speech_engine_transcribe_with_mocks(self) -> None:
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import whisper_macos_speech_core as speech_core
+
+        fake_stdout = json.dumps(
+            {
+                "text": "大家好，這是使用macOS系統內建語音模型產生的字幕！",
+                "segments": [
+                    {"start": 0.2, "end": 1.0, "text": "大家好"},
+                    {"start": 1.1, "end": 3.8, "text": "這是使用macOS系統內建語音模型產生的字幕"},
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "demo.mp4"
+            video.write_bytes(b"")
+            fake_helper = root / "macos_speech_helper"
+            fake_helper.write_bytes(b"")
+
+            with (
+                patch.object(speech_core, "ensure_speech_helper_binary", return_value=fake_helper),
+                patch.object(
+                    speech_core,
+                    "decode_audio_to_float32",
+                    return_value=[0.0] * (4 * 16000),
+                ),
+                patch.object(
+                    speech_core.subprocess,
+                    "run",
+                    return_value=SimpleNamespace(returncode=0, stdout=fake_stdout, stderr=""),
+                ),
+            ):
+                engine = speech_core.MacOSSpeechEngine()
+                srts = engine.transcribe_files(
+                    video_files=[video],
+                    locale="zh-TW",
+                    on_device_only=True,
+                    opencc_mode="none",
+                    max_chars=15,
+                )
+                self.assertEqual(len(srts), 1)
+                content = srts[0].read_text(encoding="utf-8")
+                self.assertIn("00:00:00,200 -->", content)
+                self.assertIn("00:00:03,800", content)
+                self.assertIn("macOS", content)
+
+    def test_parse_contextual_strings_and_engine_pass_through(self) -> None:
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        import whisper_macos_speech_core as speech_core
+
+        terms = speech_core.parse_contextual_strings(
+            "Whisper, OpenVINO，Apple Silicon、Kubernetes; Whisper\nPyInstaller"
+        )
+        self.assertEqual(terms, ["Whisper", "OpenVINO", "Apple Silicon", "Kubernetes", "PyInstaller"])
+
+        captured_cmds: list[list[str]] = []
+        captured_ctx_contents: list[str] = []
+
+        def fake_run(cmd, capture_output=True, text=True):
+            captured_cmds.append(list(cmd))
+            if "--context-file" in cmd:
+                ctx_idx = cmd.index("--context-file") + 1
+                captured_ctx_contents.append(Path(cmd[ctx_idx]).read_text(encoding="utf-8"))
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({"text": "使用 OpenVINO 與 Apple Silicon", "segments": []}),
+                stderr="",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "mixed.mp4"
+            video.write_bytes(b"")
+            fake_helper = root / "macos_speech_helper"
+            fake_helper.write_bytes(b"")
+
+            with (
+                patch.object(speech_core, "ensure_speech_helper_binary", return_value=fake_helper),
+                patch.object(speech_core, "decode_audio_to_float32", return_value=[0.0] * 16000),
+                patch.object(speech_core.subprocess, "run", side_effect=fake_run),
+            ):
+                engine = speech_core.MacOSSpeechEngine()
+                engine.transcribe_files(
+                    video_files=[video],
+                    locale="zh-TW",
+                    contextual_strings="OpenVINO, Apple Silicon",
+                )
+
+        self.assertEqual(len(captured_cmds), 1)
+        self.assertIn("--context-file", captured_cmds[0])
+        self.assertEqual(captured_ctx_contents[0].splitlines(), ["OpenVINO", "Apple Silicon"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -81,14 +81,17 @@ macos:
 ```bash
 chmod +x build_macos_app.sh publish_release_macos.sh
 
-# 完整安裝套件並打包
+# 預設打包「macOS 系統內建語音模型」版（體積最輕巧、免下載 Whisper 權重）
 ./build_macos_app.sh
 
 # 僅修改程式碼或 app_config.yml 時，跳過 pip 安裝加速打包
 ./build_macos_app.sh --skip-install
+
+# 若想改為打包 MLX Whisper 版，加上 --mlx 即可：
+./build_macos_app.sh --mlx
 ```
 
-* 打包設定位於 `mp4_to_srt_mlx_gui.spec`，會自動收錄 `mlx`（含 `mlx.metallib` Metal GPU 著色器與 `libmlx.dylib`）、`mlx_whisper`、`tiktoken`、`opencc`、`av`、`certifi`、`tkinterdnd2` 與 `app_config.yml`。
+* 預設打包設定位於 `mp4_to_srt_macos_gui.spec`，會自動編譯並內嵌 `macos_speech_helper`（Apple `Speech.framework`），並於 `Info.plist` 加入 `NSSpeechRecognitionUsageDescription` 權限宣告；同時收錄 `opencc`、`av`、`tkinterdnd2` 與 `app_config.yml`。
 * 腳本會同時產出：
   * `dist/<app_name>.app`：macOS 原生應用程式，可直接雙擊開啟或拖進「應用程式」資料夾。
   * `dist/<app_name>-macOS-arm64.zip`：使用 macOS 原生 `ditto` 壓縮（保留權限與結構），供 GitHub Release 上傳。

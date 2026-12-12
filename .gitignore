@@ -7,8 +7,10 @@ build/
 dist/
 *.exe
 *.app/
+macos_speech_helper
 *.spec
 !mp4_to_srt_intel_gpu_gui.spec
+!mp4_to_srt_macos_gui.spec
 !mp4_to_srt_mlx_gui.spec
 
 # Python 快取與暫存檔

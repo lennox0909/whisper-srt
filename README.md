@@ -7,7 +7,7 @@
 | 你的硬體 | 建議使用程式 | 推論引擎 | 特色 |
 | --- | --- | --- | --- |
 | **Windows — Intel 內顯（UHD / Iris Xe）或 Intel Arc** | `mp4_to_srt_intel_gpu_gui.py`（圖形介面 / `.exe`）<br>`mp4_to_srt_intel_gpu.py`（命令列） | OpenVINO GenAI (INT8) | 支援單一執行檔、拖曳檔案／資料夾、批次轉錄、模型快取沿用 |
-| **macOS — Apple Silicon（M1 / M2 / M3 / M4）** | `mp4_to_srt_mlx_gui.py`（圖形介面）<br>`mp4_to_srt_mlx.py`（命令列） | Apple MLX (`mlx-whisper`) | 原生 Metal GPU + 統一記憶體加速、支援 Finder 拖曳與批次轉錄，詳見 [macOS 指南](docs/macos-apple-silicon.md) |
+| **macOS — Apple Silicon（M1 / M2 / M3 / M4）** | `mp4_to_srt_macos_gui.py`（圖形介面 / `.app`）<br>`mp4_to_srt_macos.py`（命令列） | macOS 系統內建 Apple Speech（免下載模型）<br>*（另有選配 `mlx-whisper` 版）* | 系統內建離線模型、原生台灣繁體 `zh-TW`、支援 Finder 拖曳與批次轉錄，詳見 [macOS 指南](docs/macos-apple-silicon.md) |
 | **Windows / Linux — NVIDIA 獨立顯卡（CUDA 12）** | `mp4_to_srt.py` | faster-whisper (CTranslate2) | 詞級時間軸斷句 + VAD 靜音過濾，速度最快 |
 | **純 CPU（跨平台）** | `mp4_to_srt.py --device cpu` 或 Intel GPU 介面切 `CPU` | faster-whisper / OpenVINO | 免獨立顯卡即可執行 |
 
@@ -17,31 +17,37 @@
 
 ```text
 whisper-srt/
-├── app_config.yml                   # 統一設定視窗標題、主/副標題、版本號與 .exe 檔名
-├── app_config.py                    # app_config.yml 讀取模組（支援 .exe 同層外部覆寫）
+├── app_config.yml                   # 統一設定視窗標題、主/副標題、版本號與輸出檔名
+├── app_config.py                    # app_config.yml 讀取模組（支援 .exe / .app 同層外部覆寫）
 ├── whisper_intel_core.py            # Windows Intel GPU (OpenVINO GenAI) 轉錄核心模組
 ├── mp4_to_srt_intel_gpu_gui.py      # Windows Intel GPU 圖形介面主程式（支援檔案／資料夾拖曳）
 ├── mp4_to_srt_intel_gpu.py          # Windows Intel GPU 命令列版
-├── whisper_mlx_core.py              # macOS Apple Silicon (MLX GPU) 轉錄核心模組
-├── mp4_to_srt_mlx_gui.py            # macOS Apple Silicon 圖形介面主程式（支援 Finder 拖曳）
-├── mp4_to_srt_mlx.py                # macOS Apple Silicon 命令列版
+├── macos_speech_helper.swift        # macOS 系統內建 Speech.framework 原生輔助程式
+├── whisper_macos_speech_core.py     # macOS 系統內建語音模型核心模組（靜音智慧分段）
+├── mp4_to_srt_macos_gui.py          # macOS 圖形介面主程式（預設系統內建模型，支援 Finder 拖曳）
+├── mp4_to_srt_macos.py              # macOS 命令列版（預設系統內建模型）
+├── whisper_mlx_core.py              # macOS Apple Silicon MLX Whisper 選配核心
+├── mp4_to_srt_mlx_gui.py            # macOS MLX Whisper 圖形介面（選配）
+├── mp4_to_srt_mlx.py                # macOS MLX Whisper 命令列版（選配）
 ├── mp4_to_srt.py                    # NVIDIA CUDA / CPU 命令列版（faster-whisper）
 ├── mp4_to_srt_intel_gpu_gui.spec    # PyInstaller 單一執行檔打包設定（Windows）
-├── mp4_to_srt_mlx_gui.spec          # PyInstaller 應用程式打包設定（macOS Apple Silicon）
+├── mp4_to_srt_macos_gui.spec        # PyInstaller 應用程式打包設定（macOS 系統內建模型，預設）
+├── mp4_to_srt_mlx_gui.spec          # PyInstaller 應用程式打包設定（macOS MLX 選配）
 ├── setup_venv.ps1                   # Windows 一鍵建立 Python 3.12 虛擬環境與 VS Code 設定
-├── setup_venv_macos.sh              # macOS M 系列一鍵建立 Python 3.12 虛擬環境與 MLX 套件
+├── setup_venv_macos.sh              # macOS 一鍵編譯 helper、建立虛擬環境與安裝精簡套件
 ├── build_exe.ps1                    # Windows 一鍵打包 GUI 單一執行檔 (.exe)
 ├── build_intel_gpu.ps1              # Windows 打包 CLI 資料夾版 (--onedir) 並壓縮日期 ZIP
-├── build_macos_app.sh               # macOS M 系列一鍵打包 .app 與發布用 .zip
+├── build_macos_app.sh               # macOS 一鍵打包 .app 與發布用 .zip（支援 --mlx 選配）
 ├── publish_release.ps1              # Windows 一鍵將本機打包的 .exe 發布至 GitHub Release
-├── publish_release_macos.sh         # macOS M 系列一鍵將本機打包的 .zip 發布至 GitHub Release
+├── publish_release_macos.sh         # macOS 一鍵將本機打包的 .zip 發布至 GitHub Release
 ├── requirements-intel-gui.txt       # Windows Intel GPU GUI 與打包相依套件
-├── requirements-macos-mlx.txt       # macOS Apple Silicon (MLX) 執行與 GUI 相依套件
+├── requirements-macos.txt           # macOS 系統內建語音模式精簡相依套件（預設）
+├── requirements-macos-mlx.txt       # macOS MLX Whisper 選配相依套件
 ├── RELEASE_NOTES.md                 # GitHub Release 版本與使用說明範本
 ├── tests/test_core.py               # 單元測試
 └── docs/
-    ├── macos-apple-silicon.md       # macOS M1/M2/M3/M4（MLX）完整安裝與使用指南
-    ├── packaging-guide.md           # Windows 打包單一執行檔、CLI 版與發布 Release 完整指南
+    ├── macos-apple-silicon.md       # macOS 系統內建語音模型（與選配 MLX）完整指南
+    ├── packaging-guide.md           # Windows / macOS 打包與發布 Release 完整指南
     ├── cli-examples.md              # 命令列單檔與批次轉錄常用範例
     └── utf8-bom-notes.md            # Windows PowerShell 5.1 UTF-8 with BOM 說明
 ```
@@ -58,22 +64,23 @@ whisper-srt/
 
 > 首次執行會自動從 Hugging Face 下載 OpenVINO 模型並於 Intel GPU 編譯快取（約 1～3 分鐘），快取位於 `%LOCALAPPDATA%\WhisperSRT_IntelGPU\ov_cache`，第二次起即可快速啟動。
 
-### 方式二：macOS Apple Silicon（M1 / M2 / M3 / M4）一鍵安裝與啟動
+### 方式二：macOS（M1 / M2 / M3 / M4，使用系統內建語音模型、免下載權重）
 
 ```bash
+xcode-select --install
 brew install python@3.12 python-tk@3.12
 chmod +x setup_venv_macos.sh
 ./setup_venv_macos.sh
 source venv/bin/activate
 
-# 啟動圖形介面（支援 Finder 拖曳）
-python mp4_to_srt_mlx_gui.py
+# 啟動圖形介面（使用 macOS 系統內建模型，支援 Finder 拖曳）
+python mp4_to_srt_macos_gui.py
 
 # 或使用命令列（支援單檔或整個資料夾）
-python mp4_to_srt_mlx.py "/path/to/video.mp4"
+python mp4_to_srt_macos.py "/path/to/video.mp4"
 ```
 
-詳細說明、記憶體與模型選用建議、以及排錯請見 [docs/macos-apple-silicon.md](docs/macos-apple-silicon.md)。
+詳細說明（包含系統聽寫離線語言包設定、打包 `.app` 與選配 MLX Whisper）請見 [docs/macos-apple-silicon.md](docs/macos-apple-silicon.md)。
 
 ---
 
